@@ -7,12 +7,12 @@ import pandas as pd
 import numpy as np
 import logging
 from typing import Dict, Tuple
-from datetime import datetime
+from datetime import datetime, timezone
 
-from data_fetcher import DataFetcher
-from data_cleaner import DataCleaner
-from signal_generator import SignalGenerator
-from performance_analyzer import PerformanceAnalyzer
+from src.data_fetcher import DataFetcher
+from src.data_cleaner import DataCleaner
+from src.signal_generator import SignalGenerator
+from src.performance_analyzer import PerformanceAnalyzer
 
 logging.basicConfig(
     level=logging.INFO,
@@ -48,7 +48,7 @@ class StatArbitrageStrategy:
             momentum_windows: Momentum windows to analyze (in days)
         """
         self.start_date = start_date
-        self.end_date = end_date or datetime.utcnow().strftime('%Y-%m-%d')
+        self.end_date = end_date or datetime.now(timezone.utc).strftime('%Y-%m-%d')
         self.liquidity_threshold = liquidity_threshold
         self.transaction_cost_pct = transaction_cost_pct
         self.momentum_windows = momentum_windows
@@ -73,6 +73,7 @@ class StatArbitrageStrategy:
         self.returns = None
         self.volumes = None
         self.benchmark_returns = None
+        self.momentum_signals = None
         
         logger.info(f"Initialized strategy with {len(self.symbols)} symbols")
         

@@ -1,23 +1,29 @@
 # Statistical Arbitrage Momentum Strategy
 
-A comprehensive quantitative research project investigating statistical arbitrage strategies leveraging reversal and momentum signals across a broad universe of cryptocurrencies.
+A quantitative research project investigating cross-sectional statistical arbitrage strategies built from reversal and momentum signals on a universe of cryptocurrencies.
 
 ## Overview
 
-This project conducts an in-depth analysis of momentum-based trading strategies on cryptocurrency markets. By analyzing 7+ years of historical price and volume data (January 2018 - Present) across 15+ cryptocurrencies, we demonstrate that a 120-day momentum strategy can generate superior risk-adjusted returns compared to traditional buy-and-hold approaches.
+This project backtests a dollar-neutral, rank-weighted cross-sectional momentum strategy on 12 Binance USDT pairs using daily candles from September 2020 onward, and compares it with BTC buy-and-hold.
+Reversal signal construction is implemented in `SignalGenerator`, but the pipeline in `main.py` currently backtests only the momentum signals.
 
-### Key Results
+### Key Results (120-day momentum, net of 5 bps costs)
 
-- **Annualized Return**: 155.76% (vs 49.30% BTC buy-and-hold)
-- **Sharpe Ratio**: 1.94 (vs 0.96 for BTC)
-- **Correlation with BTC**: 0.20 (low systematic risk)
-- **Maximum Drawdown**: -51.34%
-- **Alpha (Annualized)**: 7,669.91
+Rerun on 2026-10-09 with Binance daily data; strategy returns cover 2020-12-31 to 2026-10-08.
+See [Key Results](#key-results) for the full tables and [Limitations](#limitations) before relying on any of these numbers.
+
+- **Annualized Return (CAGR)**: 15.54% (vs 19.75% BTC buy-and-hold over the same dates)
+- **Sharpe Ratio**: 0.58 (vs 0.60 for BTC)
+- **Correlation with BTC**: 0.05
+- **Maximum Drawdown**: -38.13% (vs -76.63% for BTC)
+- **Alpha (Annualized, Jensen)**: 18.60%
+
+Figures published in earlier versions of this README (155.76% annualized return, 1.94 Sharpe, 7,669.91 alpha) could not be reproduced by this code and have been withdrawn; see [Correction](#correction-october-2026).
 
 ## Project Structure
 
 ```
-statistical-arbitrage-momentum/
+Statistical-Arbitrage-Reversal-and-Momentum-Strategies/
 ├── README.md
 ├── LICENSE.md
 ├── requirements.txt
@@ -26,28 +32,30 @@ statistical-arbitrage-momentum/
 ├── strategy.py
 ├── data/
 │   └── .gitkeep
+├── pytest.ini
 ├── src/
 │   ├── data_fetcher.py          # Binance API data retrieval
 │   ├── data_cleaner.py          # Data cleaning and alignment
 │   ├── signal_generator.py      # Reversal and momentum signal construction
-│   ├── performance_analyzer.py  # Metrics and backtesting analysis
+│   └── performance_analyzer.py  # Metrics and backtesting analysis
 └── tests/
-    └── test_strategy.py
+    ├── test_data_pipeline.py        # Look-ahead and silent-failure regressions
+    └── test_performance_analyzer.py # Metric and cost-accounting regressions
 ```
 
 ## Features
 
 ### 1. **Data Acquisition**
-- Fetches historical OHLCV data from Binance API
-- Supports 15+ major cryptocurrencies by market cap
-- Configurable data frequency (daily bars)
-- Automatic handling of timezone conversions
+- Fetches historical OHLCV klines from Binance's public market-data endpoint (`data-api.binance.vision`)
+- Default universe of 12 USDT pairs (see `strategy.py`)
+- Daily bars, indexed by UTC candle open time; the still-forming current candle is dropped
+- API errors raise instead of returning a truncated history
 
 ### 2. **Data Processing**
-- Robust missing value handling (forward/backward fill)
-- Liquidity threshold filtering (40% threshold)
-- Timezone alignment and look-ahead bias removal
-- Comprehensive data validation and verification
+- Returns are never filled: an asset is excluded from ranking before it lists and after a gap, so no future return leaks into the past
+- Volumes are forward-filled up to 5 days
+- Start date is the first day on which at least 8 assets have data
+- A liquidity filter (`DataCleaner.filter_by_liquidity`) exists but is not applied by the pipeline
 
 ### 3. **Signal Generation**
 - **Reversal Signals**: Short-term mean-reversion exploitation
@@ -56,8 +64,9 @@ statistical-arbitrage-momentum/
 - Dollar-neutral portfolio construction
 
 ### 4. **Strategy Implementation**
-- Equal-weighted long-short positions
-- Transaction cost modeling
+- Rank-weighted long-short positions, gross exposure 1 (sum of absolute weights = 1), net exposure 0
+- Weights formed at the close of day t earn day t+1 returns
+- Transaction costs: 5 bps per unit of one-way turnover, including opening the first book and assets entering or leaving the universe
 - Risk metrics: Sharpe ratio, maximum drawdown, beta, alpha
 - BTC benchmark comparison
 
@@ -77,8 +86,8 @@ statistical-arbitrage-momentum/
 
 ```bash
 # Clone the repository
-git clone https://github.com/shreejitverma/statistical-arbitrage-momentum.git
-cd statistical-arbitrage-momentum
+git clone https://github.com/shreejitverma/Statistical-Arbitrage-Reversal-and-Momentum-Strategies.git
+cd Statistical-Arbitrage-Reversal-and-Momentum-Strategies
 
 # Create virtual environment
 python -m venv venv
@@ -95,13 +104,15 @@ pip install -r requirements.txt
 
 ## Configuration
 
-Edit `config.yaml` to customize:
+`config.yaml` documents the intended parameters, but it is not loaded by the code yet.
+To change a run, edit the `StatArbitrageStrategy(...)` arguments in `main.py`.
+The file looks like this:
 
 ```yaml
 # Data Configuration
 data:
   start_date: "2018-01-01"
-  end_date: "2025-12-31"
+  end_date: null  # null means current date
   frequency: "1d"  # Daily bars
   
 # Asset Configuration
@@ -167,11 +178,11 @@ Performs comprehensive data cleaning, alignment, and validation.
 ```python
 from src.data_cleaner import DataCleaner
 
-cleaner = DataCleaner()
+cleaner = DataCleaner(liquidity_threshold=0.40)
 clean_returns, clean_volumes = cleaner.clean_and_align(
-    returns_df, 
+    returns_df,
     volumes_df,
-    liquidity_threshold=0.40
+    min_assets=8
 )
 ```
 
@@ -195,18 +206,23 @@ Comprehensive backtesting and performance metrics.
 from src.performance_analyzer import PerformanceAnalyzer
 
 analyzer = PerformanceAnalyzer()
+strategy_returns = analyzer.calculate_returns(
+    portfolio_weights=weights,
+    daily_returns=clean_returns,
+    transaction_cost_pct=0.0005  # 5 bps
+)
 metrics = analyzer.calculate_performance_metrics(
     strategy_returns,
     benchmark_returns,
-    transaction_costs=0.05
+    periods_per_year=365  # crypto trades every calendar day
 )
 ```
 
 ## Methodology
 
 ### 1. **Data Selection**
-- Start date: January 1, 2018 (sufficient data availability)
-- Assets: Top 15 cryptocurrencies by market cap
+- Requested start date: September 1, 2020 (`main.py`); effective start is the first day with at least 8 assets
+- Assets: BTC, ETH, ADA, BNB, XRP, SOL, DOGE, MATIC, LINK, UNI, AAVE, ATOM (USDT pairs), chosen in 2025
 - Frequency: Daily OHLCV bars
 
 ### 2. **Rolling Returns Analysis**
@@ -220,53 +236,98 @@ metrics = analyzer.calculate_performance_metrics(
 - Equal weighting to reduce idiosyncratic risk
 
 ### 4. **Transaction Costs**
-- 5 basis points (0.05%) per trade
-- Realistic representation of market execution
+- 5 basis points (0.05%) per unit of one-way turnover
+- No slippage, market impact, borrow, or funding costs (see [Limitations](#limitations))
 
 ### 5. **Performance Metrics**
-- **Annualized Return**: Average annual return
-- **Volatility**: Annualized standard deviation
-- **Sharpe Ratio**: Risk-adjusted return (annualized)
-- **Maximum Drawdown**: Peak-to-trough decline
-- **Beta**: Sensitivity to BTC benchmark
-- **Alpha**: Excess return vs benchmark
+All metrics annualize with 365 periods per year, because crypto trades every calendar day, and use a 0% risk-free rate.
+- **Annualized Return**: Geometric CAGR, `(1 + total return) ** (365 / days) - 1`
+- **Volatility**: Sample standard deviation of daily returns times `sqrt(365)`
+- **Sharpe Ratio**: Mean daily return times 365, divided by annualized volatility
+- **Maximum Drawdown**: Peak-to-trough decline of the compounded equity curve
+- **Beta**: `cov(strategy, BTC) / var(BTC)` on daily returns
+- **Alpha**: Jensen's alpha, the daily CAPM intercept `mean(strategy) - beta * mean(BTC)` times 365, as a fraction (0.186 = 18.6% per year)
 
 ## Key Results
 
-### Strategy Performance Summary (Sep 2020 - Present)
+### Run Details
+- **Run date**: 2026-10-09, via `python main.py`
+- **Data**: Binance daily candles from 2020-09-02 to 2026-10-08 (UTC), 12 USDT pairs; MATICUSDT stops on 2024-09-10 (migrated to POL)
+- **Strategy return windows** (after each signal's warm-up): 60d from 2020-11-01, 120d from 2020-12-31, 252d from 2021-05-12, all to 2026-10-08
+- **Costs**: 5 bps per unit of one-way turnover; all figures are net of costs
+- **Benchmark**: BTCUSDT buy-and-hold over exactly the same dates as each strategy
 
-#### Stat Arb 120-Day Momentum Strategy
-| Metric | Value |
-|--------|-------|
-| Annualized Return | 155.76% |
-| Annualized Volatility | 80.41% |
-| Sharpe Ratio | 1.94 |
-| Maximum Drawdown | -51.34% |
-| Beta to BTC | 0.01 |
-| Alpha (Annualized) | 7,669.91 |
+#### Stat Arb 120-Day Momentum Strategy (2020-12-31 to 2026-10-08)
+| Metric | Strategy | BTC Buy-and-Hold |
+|--------|----------|------------------|
+| Annualized Return (CAGR) | 15.54% | 19.75% |
+| Annualized Volatility | 33.90% | 57.01% |
+| Sharpe Ratio | 0.58 | 0.60 |
+| Maximum Drawdown | -38.13% | -76.63% |
+| Beta to BTC | 0.03 | 1.00 |
+| Correlation with BTC | 0.05 | 1.00 |
+| Alpha (Annualized, Jensen) | 18.60% | 0.00% |
 
-#### BTC Buy-and-Hold Benchmark
-| Metric | Value |
-|--------|-------|
-| Annualized Return | 49.30% |
-| Annualized Volatility | 51.53% |
-| Sharpe Ratio | 0.96 |
-| Maximum Drawdown | -76.63% |
+#### All Momentum Windows
+| Window | CAGR | Volatility | Sharpe | Max Drawdown | Alpha | BTC CAGR (same dates) | BTC Sharpe |
+|--------|------|------------|--------|--------------|-------|-----------------------|------------|
+| 60d | 12.77% | 29.52% | 0.55 | -34.71% | 15.39% | 34.94% | 0.81 |
+| 120d | 15.54% | 33.90% | 0.58 | -38.13% | 18.60% | 19.75% | 0.60 |
+| 252d | 0.29% | 19.86% | 0.11 | -35.11% | 1.61% | 7.00% | 0.40 |
+
+#### Sensitivity of the 120d Strategy
+| Assumption | CAGR | Sharpe | Max Drawdown |
+|------------|------|--------|--------------|
+| 0 bps costs | 18.20% | 0.65 | -36.24% |
+| 5 bps costs (baseline) | 15.54% | 0.58 | -38.13% |
+| 10 bps costs | 12.94% | 0.51 | -39.96% |
+| 20 bps costs | 7.92% | 0.38 | -43.46% |
+| 5 bps costs, execution delayed one extra day | 12.99% | 0.52 | -40.76% |
+
+Average daily one-way turnover of the 120d book is about 0.12, so each 5 bps of cost removes roughly 2.2% of return per year.
 
 ### Key Findings
 
-1. **Momentum Outperformance**: 120-day momentum strategy delivers 155.76% annual returns vs 49.30% for BTC hold
-2. **Risk-Adjusted Returns**: Sharpe ratio of 1.94 vs 0.96 for BTC, indicating superior risk-adjusted performance
-3. **Low Correlation**: Beta of 0.01 demonstrates minimal systematic risk to BTC
-4. **Significant Alpha**: 7,669.91 points of annualized alpha indicate true excess returns
+1. **Diversifying, not dominant**: The 120-day momentum book has near-zero beta (0.03) and correlation (0.05) to BTC, with half the volatility and half the drawdown, but its Sharpe ratio (0.58) is about the same as simply holding BTC (0.60) over the same period.
+2. **Sensitive to window and costs**: The 252-day window earns essentially nothing, and the 120-day result loses about a third of its return between 0 and 10 bps of costs.
+3. **Most of the return comes early**: Over 2020-12-31 to 2021-12-31 alone, the same 120d strategy returned about 104% (net of 5 bps), so results are concentrated in the 2021 bull market.
+
+### Correction (October 2026)
+
+Earlier versions of this README reported 155.76% annualized return, 80.41% volatility, 1.94 Sharpe, -51.34% max drawdown, 0.01 beta, 0.20 correlation and "7,669.91" alpha for the 120d strategy, against 49.30% return and 0.96 Sharpe for BTC.
+Those figures are withdrawn:
+- The committed pipeline could not produce them: `strategy.py` failed on import, and after that, the benchmark join failed on mismatched time zones.
+- With those two crashes patched but every other line of the original code unchanged, the same data gives 9.22% annualized return and 0.35 Sharpe for the 120d strategy.
+- The alpha formula subtracted an arithmetic annualized BTC mean (`mean * 252`) from the strategy's geometric CAGR, which is not a regression intercept and blows up whenever compounding is large; the result was then printed with `* 100` and a `%` sign, so "7,669.91" corresponds to an alpha of 76.70, that is 7,670% per year.
+- Metrics annualized with 252 periods although crypto trades 365 days a year, and Sharpe divided CAGR (rather than mean return) by volatility.
 
 ## Limitations
 
-- **Backtest Period**: Analysis based on historical data (Jan 2018 - Dec 2025)
-- **Transaction Costs**: Assumes 5bps per trade; actual costs may vary
-- **Market Impact**: Does not account for slippage on large positions
-- **Liquidity Changes**: Cryptocurrency market liquidity has evolved significantly
-- **Regime Changes**: Strategy performance may vary in different market regimes
+Found while auditing the backtest; items marked "fixed" were changed in the code, the rest still apply to the numbers above.
+
+### Look-ahead and data handling
+- **Fixed - backfilled returns**: the cleaner back-filled missing returns, so assets that listed after the start date (UNI, AAVE) were assigned their first real return for every earlier day, leaking future data into both signals and P&L. Missing returns are now left as NaN.
+- **Fixed - forward-filled returns**: gaps were filled by repeating the previous day's return, double-counting moves.
+- **Fixed - partial final candle**: with the default end date, the still-forming daily candle was used as a close. It is now dropped.
+- **Fixed - silent truncation**: an API error mid-pagination returned partial history and was only logged; a failed symbol was skipped. Errors now raise.
+- **Same-close execution**: signals use the day-t close and are assumed to trade at that same close. Delaying execution one more day lowers the 120d Sharpe from 0.58 to 0.52.
+
+### Universe and survivorship
+- **Hindsight universe**: the 12 coins were picked in 2025 from today's large caps. Coins that were top-15 in 2020 and later collapsed or were delisted (for example LUNA, FTT, EOS, BCH, LTC, TRX) are absent, which biases results upward. A point-in-time market-cap universe would remove this.
+- **Delisting**: MATICUSDT stops on 2024-09-10 when MATIC migrated to POL. The last open MATIC position earns 0% on the following day and is then closed (with costs); POL is not included.
+- **Small cross-section**: about 12 assets, so the long and short legs each hold roughly 6 names and results are concentrated.
+
+### Costs and implementation
+- **Costs**: 5 bps per unit of one-way turnover is below Binance's standard 10 bps spot taker fee; see the sensitivity table. No slippage or market impact.
+- **Shorting**: the short leg is not tradable on spot. Perpetual funding, margin borrow costs and borrow availability are not modeled.
+- **Fixed - cost accounting**: turnover ignored assets entering or leaving the universe and never charged the cost of opening the first book; warm-up days were booked as zero-return trading days, diluting every annualized metric. All three are fixed.
+- **Rebalancing**: turnover is measured between target weights and ignores intraday drift between rebalances.
+
+### Methodology
+- **No out-of-sample test**: the 60/120/252-day windows and the September 2020 start were chosen on the same data the results are reported on; there is no walk-forward or hold-out period.
+- **Regime concentration**: much of the return comes from 2021; see Key Findings.
+- **Unused configuration**: `config.yaml` is not loaded, the liquidity filter is not applied, and the risk limits (`max_position_size`, `max_drawdown_stop`) are not implemented.
+- **Reversal signals**: implemented but not backtested by `main.py`.
 
 ## Future Enhancements
 
@@ -300,12 +361,14 @@ metrics = analyzer.calculate_performance_metrics(
 
 ## Testing
 
+The tests are offline and use hand-computed examples as oracles for each metric and for the cost and look-ahead fixes.
+
 ```bash
 # Run unit tests
-pytest tests/
+pytest
 
 # Run with coverage
-pytest --cov=src tests/
+pytest --cov=src
 ```
 
 ## Contributing
@@ -338,7 +401,7 @@ If you use this research in your work, please cite:
   author={Verma, Shreejit},
   title={Statistical Arbitrage Momentum Strategy: A Quantitative Analysis},
   year={2025},
-  url={https://github.com/shreejitverma/statistical-arbitrage-momentum}
+  url={https://github.com/shreejitverma/Statistical-Arbitrage-Reversal-and-Momentum-Strategies}
 }
 ```
 
@@ -350,6 +413,12 @@ If you use this research in your work, please cite:
 
 ## Changelog
 
+### Version 1.1.0 (Oct 2026)
+- Fixed alpha, Sharpe and annualization (365 days) in the performance analyzer
+- Removed look-ahead from return filling; dropped the forming candle; API errors now raise
+- Fixed transaction-cost accounting and warm-up handling
+- Reran the backtest and replaced all reported results; added Limitations and regression tests
+
 ### Version 1.0.0 (Aug 2025)
 - Initial release
 - Core strategy implementation
@@ -358,7 +427,7 @@ If you use this research in your work, please cite:
 
 ---
 
-**Last Updated**: Aug 2025  
+**Last Updated**: Oct 2026  
 **Status**: Active Development
 
 For questions, issues, or suggestions, please open a GitHub issue or contact the author.

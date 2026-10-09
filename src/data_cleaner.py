@@ -33,7 +33,8 @@ class DataCleaner:
             returns_df: DataFrame with returns data
             volumes_df: DataFrame with volume data
             min_assets: Minimum number of assets required for start date
-            fillna_method: Method for filling missing values ('ffill' or 'bfill')
+            fillna_method: 'ffill' (default) forward-fills volume gaps up to
+                5 days, or None for no filling. Returns are never filled.
             
         Returns:
             Tuple of (clean_returns, clean_volumes) aligned DataFrames
@@ -66,14 +67,17 @@ class DataCleaner:
         clean_volumes = volumes_numeric.loc[start_date:].copy()
         
         # Step 5: Handle missing values
+        # Returns are never filled. Backfilling copied an asset's first
+        # post-listing return into the days before it existed (look-ahead),
+        # and forward-filling repeated yesterday's move. A missing return
+        # stays NaN, which excludes the asset from ranking until it again has
+        # a full rolling window of observed returns.
+        # Volumes (not used for signals) are only forward-filled.
         if fillna_method == 'ffill':
-            clean_returns = clean_returns.fillna(method='ffill', limit=5)
-            clean_volumes = clean_volumes.fillna(method='ffill', limit=5)
-        
-        # Backward fill remaining
-        clean_returns = clean_returns.bfill()
-        clean_volumes = clean_volumes.bfill()
-        
+            clean_volumes = clean_volumes.ffill(limit=5)
+        elif fillna_method is not None:
+            raise ValueError(f"Unsupported fillna_method: {fillna_method!r}")
+
         # Step 6: Handle timezone
         if clean_returns.index.tz is None:
             clean_returns.index = pd.to_datetime(clean_returns.index)

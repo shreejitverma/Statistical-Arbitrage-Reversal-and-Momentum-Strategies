@@ -1,4 +1,8 @@
 # Configuration file for Statistical Arbitrage Momentum Strategy
+#
+# NOTE: this file is not loaded by the code yet. The values that main.py
+# actually uses are the StatArbitrageStrategy constructor arguments and the
+# PerformanceAnalyzer defaults. The risk section below is not implemented.
 
 # Data Configuration
 data:
@@ -44,7 +48,7 @@ strategy:
 # Backtesting Configuration
 backtest:
   min_assets: 8  # Minimum assets required for analysis
-  periods_per_year: 252  # Trading days per year
+  periods_per_year: 365  # Crypto trades every calendar day
   benchmark: "BTCUSDT"  # Benchmark symbol
   
 # Risk Management
