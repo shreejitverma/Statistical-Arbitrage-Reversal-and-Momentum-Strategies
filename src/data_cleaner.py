@@ -4,7 +4,6 @@ Handles data cleaning, alignment, and validation for statistical arbitrage strat
 """
 
 import pandas as pd
-import numpy as np
 import logging
 from typing import Tuple
 

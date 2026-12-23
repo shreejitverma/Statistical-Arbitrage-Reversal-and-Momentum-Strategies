@@ -6,7 +6,7 @@ Calculates backtesting metrics and strategy performance analysis.
 import pandas as pd
 import numpy as np
 import logging
-from typing import Dict, Tuple
+from typing import Dict
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)

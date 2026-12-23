@@ -429,7 +429,9 @@ If you use this research in your work, please cite:
 - Removed look-ahead from return filling; dropped the forming candle; API errors now raise
 - Fixed transaction-cost accounting and warm-up handling
 - Reran the backtest and replaced all reported results; added Limitations and regression tests
+- Maximum drawdown now counts losses from the starting capital
 - Made the end date an inclusive UTC day, pinned it and Python 3.12, and added `sensitivity.py`
+- Removed the `fillna_method` argument of `DataCleaner.clean_and_align` and the unused `SignalGenerator.calculate_signal_statistics`
 
 ### Version 1.0.0 (Aug 2025)
 - Initial release

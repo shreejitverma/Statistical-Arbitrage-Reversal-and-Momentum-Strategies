@@ -4,7 +4,6 @@ Orchestrates the statistical arbitrage momentum strategy workflow.
 """
 
 import pandas as pd
-import numpy as np
 import logging
 from typing import Dict, Tuple
 from datetime import datetime, timezone
