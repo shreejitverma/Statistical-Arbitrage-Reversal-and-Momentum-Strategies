@@ -19,6 +19,26 @@ class PerformanceAnalyzer:
         """Initialize PerformanceAnalyzer."""
         self.metrics = {}
         
+    def calculate_turnover(self, portfolio_weights: pd.DataFrame) -> pd.Series:
+        """
+        Calculate the turnover paid on each day a book is held.
+
+        Turnover is the sum of absolute weight changes, buys plus sells. A
+        missing weight means "not held", so it counts as 0: entering or leaving
+        the universe is a trade, and opening the first book from flat is
+        counted in full.
+
+        Args:
+            portfolio_weights: DataFrame with the weights formed at each day's close
+
+        Returns:
+            Series with the turnover of the book formed at the previous close,
+            NaN on days without a book
+        """
+        held = portfolio_weights.shift(1)
+        turnover = held.fillna(0.0).diff().abs().sum(axis=1)
+        return turnover.where(held.notna().any(axis=1))
+
     def calculate_returns(
         self,
         portfolio_weights: pd.DataFrame,
@@ -46,18 +66,10 @@ class PerformanceAnalyzer:
         # of being booked as zero-return trading days.
         gross_returns = weights.shift(1).mul(returns).sum(axis=1, min_count=1)
 
-        # Turnover of the book formed on day t, measured against the previous
-        # book. A missing weight means "not held", so it counts as 0: entering
-        # or leaving the universe is a trade, and opening the first book from
-        # flat is charged in full.
-        held = weights.fillna(0.0)
-        turnover = held.diff().abs().sum(axis=1)
-        turnover.iloc[0] = held.iloc[0].abs().sum()
-        transaction_costs = turnover * transaction_cost_pct
-
         # The cost of trading into the day-t book is paid in the period that
         # book is held (day t+1), so it is not lost with the warm-up rows.
-        strategy_returns = gross_returns - transaction_costs.shift(1)
+        transaction_costs = self.calculate_turnover(weights) * transaction_cost_pct
+        strategy_returns = gross_returns - transaction_costs
 
         return strategy_returns.dropna()
 
@@ -102,9 +114,9 @@ class PerformanceAnalyzer:
             else 0.0
         )
 
-        # Maximum drawdown
+        # Maximum drawdown, with the starting capital of 1.0 as the first peak
         cumulative_returns = (1 + strategy_returns).cumprod()
-        running_max = cumulative_returns.expanding().max()
+        running_max = cumulative_returns.cummax().clip(lower=1.0)
         drawdown = (cumulative_returns - running_max) / running_max
         max_drawdown = drawdown.min()
 

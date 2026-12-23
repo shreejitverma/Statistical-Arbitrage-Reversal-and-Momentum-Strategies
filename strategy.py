@@ -148,7 +148,8 @@ class StatArbitrageStrategy:
             weights = signals['portfolio_weights']
             logger.info(f"\nSignal statistics for {window}:")
             logger.info(f"  Mean concentration: {weights.abs().max().mean():.4f}")
-            logger.info(f"  Avg turnover: {weights.diff().abs().sum(axis=1).mean():.4f}")
+            turnover = self.analyzer.calculate_turnover(weights).mean()
+            logger.info(f"  Avg daily turnover (sum of absolute weight changes): {turnover:.4f}")
         
         return self.momentum_signals
     

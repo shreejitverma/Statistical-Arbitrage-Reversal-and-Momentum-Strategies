@@ -14,7 +14,7 @@ from strategy import StatArbitrageStrategy
 WINDOW = 120
 BASELINE_COST = 0.0005  # 5 bps, as in main.py
 
-# (label, cost per unit of one-way turnover, extra days before a signal trades)
+# (label, cost per unit of turnover, extra days before a signal trades)
 SCENARIOS = [
     ("0 bps costs", 0.0, 0),
     ("5 bps costs (baseline)", BASELINE_COST, 0),
@@ -25,12 +25,21 @@ SCENARIOS = [
 
 
 def sensitivity_table(weights: pd.DataFrame, returns: pd.DataFrame) -> pd.DataFrame:
-    """Return CAGR, Sharpe and maximum drawdown for each scenario."""
+    """
+    Return CAGR, Sharpe and maximum drawdown for each scenario.
+
+    Every scenario opens its first book from flat on the first day the most
+    delayed one has a book, so all rows cover the same dates.
+    """
+    longest_delay = max(extra_delay for _, _, extra_delay in SCENARIOS)
+    common_start = weights.shift(longest_delay).dropna(how="all").index[0]
+    common_returns = returns.loc[common_start:]
+
     analyzer = PerformanceAnalyzer()
     rows = {}
     for label, cost, extra_delay in SCENARIOS:
         strategy_returns = analyzer.calculate_returns(
-            weights.shift(extra_delay), returns, transaction_cost_pct=cost
+            weights.shift(extra_delay), common_returns, transaction_cost_pct=cost
         )
         metrics = analyzer.calculate_performance_metrics(strategy_returns)
         rows[label] = {
@@ -63,9 +72,8 @@ def main() -> None:
     baseline = PerformanceAnalyzer().calculate_returns(
         weights, strategy.returns, transaction_cost_pct=BASELINE_COST
     )
-    # Books held on the reported dates are the ones formed one day earlier.
-    turnover = weights.fillna(0.0).diff().abs().sum(axis=1).shift(1)
-    print(f"Average daily one-way turnover: {turnover.loc[baseline.index].mean():.4f}")
+    turnover = PerformanceAnalyzer().calculate_turnover(weights).mean()
+    print(f"Average daily turnover (sum of absolute weight changes): {turnover:.4f}")
     for period in (baseline.loc[:"2021-12-31"], baseline.loc["2022-01-01":]):
         print(
             f"Baseline total return {period.index[0].date()} to "

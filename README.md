@@ -68,7 +68,7 @@ Statistical-Arbitrage-Reversal-and-Momentum-Strategies/
 ### 4. **Strategy Implementation**
 - Rank-weighted long-short positions, gross exposure 1 (sum of absolute weights = 1), net exposure 0
 - Weights formed at the close of day t earn day t+1 returns
-- Transaction costs: 5 bps per unit of one-way turnover, including opening the first book and assets entering or leaving the universe
+- Transaction costs: 5 bps per unit of turnover (sum of absolute weight changes), including opening the first book and assets entering or leaving the universe
 - Risk metrics: Sharpe ratio, maximum drawdown, beta, alpha
 - BTC benchmark comparison
 
@@ -240,7 +240,7 @@ metrics = analyzer.calculate_performance_metrics(
 - Rank weighting: weights are proportional to the demeaned rank
 
 ### 4. **Transaction Costs**
-- 5 basis points (0.05%) per unit of one-way turnover
+- 5 basis points (0.05%) per unit of turnover (sum of absolute weight changes), so buys and sells both pay
 - No slippage, market impact, borrow, or funding costs (see [Limitations](#limitations))
 
 ### 5. **Performance Metrics**
@@ -248,7 +248,7 @@ All metrics annualize with 365 periods per year, because crypto trades every cal
 - **Annualized Return**: Geometric CAGR, `(1 + total return) ** (365 / days) - 1`
 - **Volatility**: Sample standard deviation of daily returns times `sqrt(365)`
 - **Sharpe Ratio**: Mean daily return times 365, divided by annualized volatility
-- **Maximum Drawdown**: Peak-to-trough decline of the compounded equity curve
+- **Maximum Drawdown**: Peak-to-trough decline of the compounded equity curve, with starting capital as the first peak
 - **Beta**: `cov(strategy, BTC) / var(BTC)` on daily returns
 - **Alpha**: Jensen's alpha, the daily CAPM intercept `mean(strategy) - beta * mean(BTC)` times 365, as a fraction (0.186 = 18.6% per year)
 
@@ -259,7 +259,7 @@ All metrics annualize with 365 periods per year, because crypto trades every cal
 - **Last checked**: 2026-12-23 with Python 3.12 and 3.13, pandas 3.1.2 and numpy 2.5.5
 - **Data**: Binance daily candles from 2020-09-02 to 2026-10-08 (UTC), 12 USDT pairs; MATICUSDT stops on 2024-09-10 (migrated to POL)
 - **Strategy return windows** (after each signal's warm-up): 60d from 2020-11-01, 120d from 2020-12-31, 252d from 2021-05-12, all to 2026-10-08
-- **Costs**: 5 bps per unit of one-way turnover; all figures are net of costs
+- **Costs**: 5 bps per unit of turnover (sum of absolute weight changes); all figures are net of costs
 - **Benchmark**: BTCUSDT buy-and-hold over exactly the same dates as each strategy
 
 #### Stat Arb 120-Day Momentum Strategy (2020-12-31 to 2026-10-08)
@@ -283,19 +283,22 @@ All metrics annualize with 365 periods per year, because crypto trades every cal
 #### Sensitivity of the 120d Strategy
 | Assumption | CAGR | Sharpe | Max Drawdown |
 |------------|------|--------|--------------|
-| 0 bps costs | 18.20% | 0.65 | -36.24% |
-| 5 bps costs (baseline) | 15.54% | 0.58 | -38.13% |
-| 10 bps costs | 12.94% | 0.51 | -39.96% |
-| 20 bps costs | 7.92% | 0.38 | -43.46% |
+| 0 bps costs | 18.41% | 0.65 | -36.24% |
+| 5 bps costs (baseline) | 15.74% | 0.59 | -38.13% |
+| 10 bps costs | 13.14% | 0.52 | -39.96% |
+| 20 bps costs | 8.11% | 0.38 | -43.46% |
 | 5 bps costs, execution delayed one extra day | 12.99% | 0.52 | -40.76% |
 
-Average daily one-way turnover of the 120d book is about 0.125, so each 5 bps of cost removes roughly 2.3% of return per year before compounding.
+Every row covers 2021-01-01 to 2026-10-08, the dates available to the delayed scenario, and opens its first book from flat.
+The baseline row therefore starts one day later than the 15.54% headline result.
+
+Average daily turnover of the 120d book (sum of absolute weight changes, buys plus sells) is about 0.125, so each 5 bps of cost removes roughly 2.3% of return per year before compounding.
 
 ### Key Findings
 
 1. **Does not beat Bitcoin**: All three momentum windows have a lower CAGR and a lower Sharpe ratio than BTC buy-and-hold over the same dates; for 120 days it is 15.54% against 19.75% and 0.58 against 0.60.
 2. **Low correlation, smaller drawdown**: The 120-day book has near-zero beta (0.03) and correlation (0.05) to BTC, with about 60% of its volatility and half its maximum drawdown.
-3. **Sensitive to window and costs**: The 252-day window earns essentially nothing, and the 120-day CAGR falls from 18.20% to 12.94% between 0 and 10 bps of costs.
+3. **Sensitive to window and costs**: The 252-day window earns essentially nothing, and the 120-day CAGR falls from 18.41% to 13.14% between 0 and 10 bps of costs (sensitivity table dates).
 4. **Most of the return comes early**: The 120d strategy returned about 104% from 2020-12-31 to 2021-12-31 and about 13% in total from 2022-01-01 to 2026-10-08 (net of 5 bps), so results are concentrated in the 2021 bull market.
 
 ### Correction (October 2026)
@@ -304,7 +307,8 @@ Earlier versions of this README reported 155.76% annualized return, 80.41% volat
 Those figures are withdrawn:
 - The committed pipeline could not produce them: `strategy.py` failed on import, and after that, the benchmark join failed on mismatched time zones.
 - With those two crashes patched but every other line of the original strategy unchanged, the same data through 2026-10-08 gives 9.22% annualized return and 0.35 Sharpe for the 120d strategy (run with pandas 2.3, because the original also calls an API that pandas 3 removed).
-- The alpha formula subtracted an arithmetic annualized BTC mean (`mean * 252`) from the strategy's geometric CAGR, which is not a regression intercept and blows up whenever compounding is large; the result was then printed with `* 100` and a `%` sign, so "7,669.91" corresponds to an alpha of 76.70, that is 7,670% per year.
+- The alpha formula subtracted an arithmetic annualized BTC mean (`mean * 252`) from the strategy's geometric CAGR, which is not a regression intercept.
+- The origin of the "7,669.91" alpha is unknown. It does not fit the CAGR and beta published beside it: with 155.76% and 0.01, even the old formula gives roughly 155%, not 7,670%.
 - Metrics annualized with 252 periods although crypto trades 365 days a year, and Sharpe divided CAGR (rather than mean return) by volatility.
 
 ## Limitations
@@ -316,7 +320,7 @@ Found while auditing the backtest; items marked "fixed" were changed in the code
 - **Fixed - forward-filled returns**: gaps were filled by repeating the previous day's return, double-counting moves.
 - **Fixed - partial final candle**: with the default end date, the still-forming daily candle was used as a close. It is now dropped.
 - **Fixed - silent truncation**: an API error mid-pagination returned partial history and was only logged; a failed symbol was skipped. Errors now raise.
-- **Same-close execution**: signals use the day-t close and are assumed to trade at that same close. Delaying execution one more day lowers the 120d Sharpe from 0.58 to 0.52.
+- **Same-close execution**: signals use the day-t close and are assumed to trade at that same close. Delaying execution one more day lowers the 120d CAGR from 15.74% to 12.99% and the Sharpe ratio from 0.59 to 0.52 over the same dates.
 
 ### Universe and survivorship
 - **Hindsight universe**: the 12 coins were picked in 2025, with hindsight, from the large caps of that time. Coins that were prominent early in the period and later collapsed (for example LUNA and FTT) are absent, which likely biases results upward. A point-in-time market-cap universe would remove this.
@@ -324,7 +328,7 @@ Found while auditing the backtest; items marked "fixed" were changed in the code
 - **Small cross-section**: about 12 assets, so the long and short legs each hold roughly 6 names and results are concentrated.
 
 ### Costs and implementation
-- **Costs**: 5 bps per unit of one-way turnover is below Binance's standard 10 bps spot taker fee; at 10 bps the 120d CAGR is 12.94% and the Sharpe ratio 0.51. No slippage or market impact.
+- **Costs**: 5 bps per unit of turnover (sum of absolute weight changes) is below Binance's standard 10 bps spot taker fee; at 10 bps the 120d CAGR is 13.14% and the Sharpe ratio 0.52, against 15.74% and 0.59 at 5 bps over the same dates. No slippage or market impact.
 - **Shorting**: the short leg cannot be held on spot, so the backtest is not implementable with the spot prices it uses. Perpetual funding, margin borrow costs and borrow availability are not modeled.
 - **Fixed - cost accounting**: turnover ignored assets entering or leaving the universe and never charged the cost of opening the first book; warm-up days were booked as zero-return trading days, diluting every annualized metric. All three are fixed.
 - **Rebalancing**: turnover is measured between target weights and ignores intraday drift between rebalances.

@@ -23,8 +23,7 @@ class DataCleaner:
         self,
         returns_df: pd.DataFrame,
         volumes_df: pd.DataFrame,
-        min_assets: int = 8,
-        fillna_method: str = 'ffill'
+        min_assets: int = 8
     ) -> Tuple[pd.DataFrame, pd.DataFrame]:
         """
         Clean and align returns and volume data.
@@ -33,8 +32,6 @@ class DataCleaner:
             returns_df: DataFrame with returns data
             volumes_df: DataFrame with volume data
             min_assets: Minimum number of assets required for start date
-            fillna_method: 'ffill' (default) forward-fills volume gaps up to
-                5 days, or None for no filling. Returns are never filled.
             
         Returns:
             Tuple of (clean_returns, clean_volumes) aligned DataFrames
@@ -73,10 +70,7 @@ class DataCleaner:
         # stays NaN, which excludes the asset from ranking until it again has
         # a full rolling window of observed returns.
         # Volumes (not used for signals) are only forward-filled.
-        if fillna_method == 'ffill':
-            clean_volumes = clean_volumes.ffill(limit=5)
-        elif fillna_method is not None:
-            raise ValueError(f"Unsupported fillna_method: {fillna_method!r}")
+        clean_volumes = clean_volumes.ffill(limit=5)
 
         # Step 6: Handle timezone
         if clean_returns.index.tz is None:

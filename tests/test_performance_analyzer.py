@@ -5,6 +5,7 @@ Every expected value below is derived by hand from the textbook definition of
 the metric (written out in the test), not from the implementation under test.
 """
 
+import logging
 import math
 
 import numpy as np
@@ -13,6 +14,7 @@ import pytest
 from numpy.testing import assert_allclose
 
 from src.performance_analyzer import PerformanceAnalyzer
+from strategy import StatArbitrageStrategy
 
 DAYS = pd.date_range("2024-01-01", periods=6, freq="D")
 
@@ -163,6 +165,40 @@ def test_calculate_returns_charges_cost_when_asset_enters_universe():
 
     expected = pd.Series([-c * 1.0, -c * 1.0], index=index[1:])
     pd.testing.assert_series_equal(got, expected, check_names=False, rtol=1e-12)
+
+
+def test_logged_turnover_averages_held_days_and_counts_the_opening_book(caplog):
+    """
+    Oracle, by hand with a 2-day window: no book on day0, [+0.5, -0.5] on day1,
+    [-0.5, +0.5] on day2 and day3. Books are held one day later, so day2 pays
+    1.0 (opening from flat) and day3 pays 2.0 (flip): the average is 1.5.
+    """
+    index = pd.date_range("2024-01-01", periods=4, freq="D")
+    strategy = StatArbitrageStrategy(symbols=["A", "B"], momentum_windows=[2])
+    strategy.returns = pd.DataFrame(
+        {"A": [0.01, 0.01, -0.05, -0.05], "B": [0.0] * 4}, index=index
+    )
+
+    with caplog.at_level(logging.INFO):
+        strategy.generate_signals()
+
+    logged = [m for m in caplog.messages if "turnover" in m]
+    assert [float(m.rsplit(" ", 1)[1]) for m in logged] == [1.5]
+
+
+def test_max_drawdown_includes_loss_from_starting_capital():
+    """
+    Oracle: 1.00 -> 0.50 -> 0.55 falls 50% from the starting capital, and
+    1.00 -> 0.80 -> 0.88 falls 20%. Measuring from the first day's closing
+    equity would report 0% for both.
+    """
+    strategy = pd.Series([-0.50, 0.10], index=DAYS[:2])
+    benchmark = pd.Series([-0.20, 0.10], index=DAYS[:2])
+
+    metrics = PerformanceAnalyzer().calculate_performance_metrics(strategy, benchmark)
+
+    assert_allclose(metrics["max_drawdown"], -0.50, rtol=1e-12)
+    assert_allclose(metrics["benchmark_max_drawdown"], -0.20, rtol=1e-12)
 
 
 @pytest.mark.parametrize("bad", [np.nan, np.inf])

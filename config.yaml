@@ -42,7 +42,7 @@ strategy:
   transaction_cost_pct: 0.0005  # 5 basis points
   
   # Portfolio construction
-  equal_weighted: true
+  weighting: "rank"  # Weights proportional to the demeaned rank
   dollar_neutral: true
   
 # Backtesting Configuration
