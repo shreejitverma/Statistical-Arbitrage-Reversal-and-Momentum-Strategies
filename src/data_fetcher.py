@@ -39,7 +39,9 @@ class DataFetcher:
         Args:
             symbols: List of cryptocurrency pairs (e.g., ['BTCUSDT', 'ETHUSDT'])
             start_date: Start date in 'YYYY-MM-DD' format
-            end_date: End date in 'YYYY-MM-DD' format (default: today)
+            end_date: Last UTC day to include, in 'YYYY-MM-DD' format
+                (default: today, whose daily candle is still forming and
+                therefore dropped)
             interval: Kline interval (default: '1d' for daily)
             
         Returns:
@@ -64,7 +66,9 @@ class DataFetcher:
 
             # Convert dates to milliseconds
             start_ts = int(pd.Timestamp(start_date).timestamp() * 1000)
-            end_ts = int(pd.Timestamp(end_date).timestamp() * 1000)
+            # Binance's endTime includes a candle opening exactly then, so stop
+            # at the last millisecond of end_date.
+            end_ts = int((pd.Timestamp(end_date) + pd.Timedelta(days=1)).timestamp() * 1000) - 1
 
             # Fetch all data for the symbol
             klines = self._fetch_klines(symbol, interval, start_ts, end_ts)

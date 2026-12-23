@@ -41,7 +41,7 @@ class StatArbitrageStrategy:
         
         Args:
             start_date: Strategy start date (YYYY-MM-DD)
-            end_date: Strategy end date (YYYY-MM-DD), default is today
+            end_date: Last UTC day to include (YYYY-MM-DD), default is today
             symbols: List of cryptocurrency pairs
             liquidity_threshold: Liquidity threshold for asset filtering
             transaction_cost_pct: Transaction costs as percentage

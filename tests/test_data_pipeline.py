@@ -7,6 +7,7 @@ import pandas as pd
 import pytest
 import requests
 
+import main
 from src.data_cleaner import DataCleaner
 from src.data_fetcher import DataFetcher
 
@@ -68,9 +69,9 @@ class _FakeResponse:
         return self._payload
 
 
-def _kline(open_ms, close_price):
+def _kline(open_ms, close_price, step_ms=DAY_MS):
     # Binance kline layout: open_time, o, h, l, c, volume, close_time, ...
-    return [open_ms, "1", "1", "1", str(close_price), "10", open_ms + DAY_MS - 1, "0", 0, "0", "0", "0"]
+    return [open_ms, "1", "1", "1", str(close_price), "10", open_ms + step_ms - 1, "0", 0, "0", "0", "0"]
 
 
 def test_fetcher_drops_incomplete_candle_and_returns_naive_utc_index(monkeypatch):
@@ -109,3 +110,46 @@ def test_fetcher_raises_instead_of_returning_partial_history(monkeypatch):
 
     with pytest.raises(requests.exceptions.HTTPError):
         fetcher.fetch_cryptocurrency_data(["BTCUSDT"], start_date="2024-01-01", end_date="2024-01-10")
+
+
+def _exchange_serving(step_ms):
+    """Fake klines endpoint: startTime and endTime both include a candle's open time."""
+
+    def get(url, params, timeout):
+        first = -(-params["startTime"] // step_ms) * step_ms
+        opens = range(first, params["endTime"] + 1, step_ms)[: params["limit"]]
+        return _FakeResponse([_kline(ms, 100.0, step_ms) for ms in opens])
+
+    return get
+
+
+@pytest.mark.parametrize(
+    ("interval", "hours", "last_open"),
+    [("1d", 24, "2024-01-10 00:00"), ("4h", 4, "2024-01-10 20:00")],
+)
+def test_end_date_is_inclusive(monkeypatch, interval, hours, last_open):
+    """
+    Oracle: end_date is the last UTC day in the data, all of it. For daily bars
+    that is the candle opened at 00:00 on end_date; for 4h bars it is the one
+    opened at 20:00. Nothing from the following day may appear.
+    """
+    fetcher = DataFetcher()
+    monkeypatch.setattr(fetcher.session, "get", _exchange_serving(hours * 3_600_000))
+
+    returns, _ = fetcher.fetch_cryptocurrency_data(
+        ["BTCUSDT"], start_date="2024-01-01", end_date="2024-01-10", interval=interval
+    )
+
+    assert returns["BTCUSDT_Close"].index[-1] == pd.Timestamp(last_open)
+
+
+def test_pinned_run_ends_on_the_last_day_the_readme_reports(monkeypatch):
+    """The README figures stop at the 2026-10-08 candle, so main.py must too."""
+    fetcher = DataFetcher()
+    monkeypatch.setattr(fetcher.session, "get", _exchange_serving(DAY_MS))
+
+    returns, _ = fetcher.fetch_cryptocurrency_data(
+        ["BTCUSDT"], start_date=main.START_DATE, end_date=main.END_DATE
+    )
+
+    assert returns["BTCUSDT_Close"].index[-1] == pd.Timestamp("2026-10-08")
