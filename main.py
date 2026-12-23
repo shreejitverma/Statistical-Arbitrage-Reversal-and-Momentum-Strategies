@@ -14,6 +14,12 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
+# Dates behind the README figures; both are inclusive UTC days. The end date is
+# pinned so the figures are reproducible: use None to run through the latest
+# closed candle.
+START_DATE = "2020-09-01"  # From paper
+END_DATE = "2026-10-08"
+
 
 def plot_results(results: dict) -> None:
     """
@@ -108,7 +114,8 @@ def main():
     
     # Initialize and run strategy
     strategy = StatArbitrageStrategy(
-        start_date="2020-09-01",  # From paper
+        start_date=START_DATE,
+        end_date=END_DATE,
         momentum_windows=[60, 120, 252]
     )
     

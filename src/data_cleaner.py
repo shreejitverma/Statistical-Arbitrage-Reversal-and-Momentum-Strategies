@@ -4,7 +4,6 @@ Handles data cleaning, alignment, and validation for statistical arbitrage strat
 """
 
 import pandas as pd
-import numpy as np
 import logging
 from typing import Tuple
 
@@ -23,8 +22,7 @@ class DataCleaner:
         self,
         returns_df: pd.DataFrame,
         volumes_df: pd.DataFrame,
-        min_assets: int = 8,
-        fillna_method: str = 'ffill'
+        min_assets: int = 8
     ) -> Tuple[pd.DataFrame, pd.DataFrame]:
         """
         Clean and align returns and volume data.
@@ -33,7 +31,6 @@ class DataCleaner:
             returns_df: DataFrame with returns data
             volumes_df: DataFrame with volume data
             min_assets: Minimum number of assets required for start date
-            fillna_method: Method for filling missing values ('ffill' or 'bfill')
             
         Returns:
             Tuple of (clean_returns, clean_volumes) aligned DataFrames
@@ -66,14 +63,14 @@ class DataCleaner:
         clean_volumes = volumes_numeric.loc[start_date:].copy()
         
         # Step 5: Handle missing values
-        if fillna_method == 'ffill':
-            clean_returns = clean_returns.fillna(method='ffill', limit=5)
-            clean_volumes = clean_volumes.fillna(method='ffill', limit=5)
-        
-        # Backward fill remaining
-        clean_returns = clean_returns.bfill()
-        clean_volumes = clean_volumes.bfill()
-        
+        # Returns are never filled. Backfilling copied an asset's first
+        # post-listing return into the days before it existed (look-ahead),
+        # and forward-filling repeated yesterday's move. A missing return
+        # stays NaN, which excludes the asset from ranking until it again has
+        # a full rolling window of observed returns.
+        # Volumes (not used for signals) are only forward-filled.
+        clean_volumes = clean_volumes.ffill(limit=5)
+
         # Step 6: Handle timezone
         if clean_returns.index.tz is None:
             clean_returns.index = pd.to_datetime(clean_returns.index)

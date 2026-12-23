@@ -4,7 +4,6 @@ Generates momentum and reversal trading signals for statistical arbitrage.
 """
 
 import pandas as pd
-import numpy as np
 import logging
 from typing import Dict
 
@@ -108,27 +107,3 @@ class SignalGenerator:
             logger.info(f"Generated reversal signals for {window}d window")
             
         return reversal_signals
-    
-    def calculate_signal_statistics(self, signals: Dict) -> pd.DataFrame:
-        """
-        Calculate statistics for generated signals.
-        
-        Args:
-            signals: Dictionary of signals from signal generation
-            
-        Returns:
-            DataFrame with signal statistics
-        """
-        stats = {}
-        
-        for window, signal_data in signals.items():
-            weights = signal_data['portfolio_weights'].dropna()
-            
-            stats[window] = {
-                'mean_long_weight': weights[weights > 0].mean().mean(),
-                'mean_short_weight': weights[weights < 0].mean().mean(),
-                'max_concentration': weights.abs().max().max(),
-                'avg_turnover': weights.diff().abs().sum().mean()
-            }
-            
-        return pd.DataFrame(stats).T

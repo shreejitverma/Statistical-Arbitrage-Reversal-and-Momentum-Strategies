@@ -4,15 +4,14 @@ Orchestrates the statistical arbitrage momentum strategy workflow.
 """
 
 import pandas as pd
-import numpy as np
 import logging
 from typing import Dict, Tuple
-from datetime import datetime
+from datetime import datetime, timezone
 
-from data_fetcher import DataFetcher
-from data_cleaner import DataCleaner
-from signal_generator import SignalGenerator
-from performance_analyzer import PerformanceAnalyzer
+from src.data_fetcher import DataFetcher
+from src.data_cleaner import DataCleaner
+from src.signal_generator import SignalGenerator
+from src.performance_analyzer import PerformanceAnalyzer
 
 logging.basicConfig(
     level=logging.INFO,
@@ -41,14 +40,14 @@ class StatArbitrageStrategy:
         
         Args:
             start_date: Strategy start date (YYYY-MM-DD)
-            end_date: Strategy end date (YYYY-MM-DD), default is today
+            end_date: Last UTC day to include (YYYY-MM-DD), default is today
             symbols: List of cryptocurrency pairs
             liquidity_threshold: Liquidity threshold for asset filtering
             transaction_cost_pct: Transaction costs as percentage
             momentum_windows: Momentum windows to analyze (in days)
         """
         self.start_date = start_date
-        self.end_date = end_date or datetime.utcnow().strftime('%Y-%m-%d')
+        self.end_date = end_date or datetime.now(timezone.utc).strftime('%Y-%m-%d')
         self.liquidity_threshold = liquidity_threshold
         self.transaction_cost_pct = transaction_cost_pct
         self.momentum_windows = momentum_windows
@@ -73,6 +72,7 @@ class StatArbitrageStrategy:
         self.returns = None
         self.volumes = None
         self.benchmark_returns = None
+        self.momentum_signals = None
         
         logger.info(f"Initialized strategy with {len(self.symbols)} symbols")
         
@@ -147,7 +147,8 @@ class StatArbitrageStrategy:
             weights = signals['portfolio_weights']
             logger.info(f"\nSignal statistics for {window}:")
             logger.info(f"  Mean concentration: {weights.abs().max().mean():.4f}")
-            logger.info(f"  Avg turnover: {weights.diff().abs().sum(axis=1).mean():.4f}")
+            turnover = self.analyzer.calculate_turnover(weights).mean()
+            logger.info(f"  Avg daily turnover (sum of absolute weight changes): {turnover:.4f}")
         
         return self.momentum_signals
     
