@@ -5,7 +5,7 @@ Generates momentum and reversal trading signals for statistical arbitrage.
 
 import pandas as pd
 import logging
-from typing import Dict
+from typing import Dict, Optional
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -21,7 +21,8 @@ class SignalGenerator:
     def generate_momentum_signals(
         self,
         returns: pd.DataFrame,
-        windows: list = [60, 120, 252]
+        windows: list = [60, 120, 252],
+        eligible: Optional[pd.DataFrame] = None
     ) -> Dict:
         """
         Generate momentum signals (positive for uptrends).
@@ -29,6 +30,10 @@ class SignalGenerator:
         Args:
             returns: DataFrame with daily returns
             windows: List of rolling window sizes in days
+            eligible: Optional boolean DataFrame shaped like returns. Only
+                assets marked True on a day are ranked that day; their rolling
+                window still uses returns from before they became eligible.
+                Default: every asset with a full window is ranked.
             
         Returns:
             Dictionary with momentum signals for each window
@@ -40,6 +45,8 @@ class SignalGenerator:
         for window in windows:
             # Calculate rolling returns (momentum)
             rolling_returns = returns.rolling(window=window).mean()
+            if eligible is not None:
+                rolling_returns = rolling_returns.where(eligible)
             
             # Rank across assets (higher return = higher rank)
             ranked = rolling_returns.rank(axis=1)
