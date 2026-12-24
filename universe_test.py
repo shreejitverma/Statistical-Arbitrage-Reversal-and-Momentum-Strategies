@@ -10,6 +10,7 @@ which takes a minute or two. Usage: python universe_test.py
 import logging
 import re
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
 from typing import Dict, List, Optional, Tuple
 
 import numpy as np
@@ -82,9 +83,10 @@ def fetch_market(
             max_retries=Retry(total=5, status_forcelist=[429], backoff_factor=1),
         ),
     )
+    now = datetime.now(timezone.utc)
     with ThreadPoolExecutor(DOWNLOAD_THREADS) as executor:
         frames = executor.map(
-            lambda pair: fetcher.fetch_candles(pair, start_date, end_date), pairs
+            lambda pair: fetcher.fetch_candles(pair, start_date, end_date, now), pairs
         )
         candles = {pair: frame for pair, frame in zip(pairs, frames) if not frame.empty}
 

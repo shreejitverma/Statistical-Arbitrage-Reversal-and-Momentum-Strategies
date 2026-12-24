@@ -164,7 +164,7 @@ def test_fetch_market_does_not_bridge_a_trading_gap(monkeypatch):
     }
     fetcher = DataFetcher()
     monkeypatch.setattr(
-        fetcher, "fetch_candles", lambda pair, start, end: candles[pair]
+        fetcher, "fetch_candles", lambda pair, start, end, now: candles[pair]
     )
 
     returns, volumes = universe_test.fetch_market(

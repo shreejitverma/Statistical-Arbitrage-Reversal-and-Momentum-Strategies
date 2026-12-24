@@ -54,13 +54,17 @@ class DataFetcher:
             requests.exceptions.RequestException: if any API request fails,
                 so a symbol's history is never silently truncated.
         """
+        now = datetime.now(timezone.utc)
+        if end_date is None:
+            end_date = now.strftime('%Y-%m-%d')
+
         returns_data = {}
         volumes_data = {}
 
         for symbol in symbols:
             logger.info(f"Fetching data for {symbol}...")
 
-            df = self.fetch_candles(symbol, start_date, end_date, interval)
+            df = self.fetch_candles(symbol, start_date, end_date, now, interval)
             if df.empty:
                 logger.warning(f"No data received for {symbol}")
                 continue
@@ -84,23 +88,30 @@ class DataFetcher:
         self,
         symbol: str,
         start_date: str,
-        end_date: Optional[str] = None,
+        end_date: str,
+        now: datetime,
         interval: str = "1d"
     ) -> pd.DataFrame:
         """
         Fetch one symbol's closed candles.
 
-        Args and errors are those of fetch_cryptocurrency_data.
+        Args:
+            symbol: Cryptocurrency pair (e.g., 'BTCUSDT')
+            start_date: Start date in 'YYYY-MM-DD' format
+            end_date: Last UTC day to include, in 'YYYY-MM-DD' format
+            now: Timezone-aware time of the run; candles that close later are
+                dropped. Pass the same value for every symbol of a run, so
+                that all of them end on the same candle.
+            interval: Kline interval (default: '1d' for daily)
 
         Returns:
             DataFrame of close, volume (base asset) and quote_asset_volume,
             indexed by tz-naive UTC candle open time; empty if the symbol has
             no closed candle in the range. Days without a candle are absent.
-        """
-        now = datetime.now(timezone.utc)
-        if end_date is None:
-            end_date = now.strftime('%Y-%m-%d')
 
+        Raises:
+            requests.exceptions.RequestException: if any API request fails.
+        """
         # Convert dates to milliseconds
         start_ts = int(pd.Timestamp(start_date).timestamp() * 1000)
         # Binance's endTime includes a candle opening exactly then, so stop
