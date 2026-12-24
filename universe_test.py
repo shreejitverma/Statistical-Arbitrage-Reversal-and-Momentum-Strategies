@@ -29,7 +29,7 @@ PERIODS_PER_YEAR = 365
 VOLUME_WINDOW = 30  # days of volume behind each monthly ranking
 SIZES = (12, 20, 30)
 SEED = 20261223
-DRAWS = 120  # random universes
+DRAWS = 4000  # random universes
 DRAW_SIZE = 12
 DRAW_POOL = 40  # drawn from this many most-traded pairs of late 2020
 BOOTSTRAP_SAMPLES = 4000
@@ -221,7 +221,9 @@ def main() -> None:
     for size in SIZES:
         for history, label in ((None, "any history"), (WINDOW, f"{WINDOW}d history")):
             universe = monthly_universe(returns, volumes, size, history)
-            results[f"Top {size}, monthly, {label}"] = momentum_returns(returns, universe)
+            results[f"Top {size}, monthly, {label}"] = momentum_returns(
+                returns, universe
+            )
     results[f"Top {DRAW_SIZE} by late-2020 volume, fixed"] = momentum_returns(
         returns[by_2020_volume[:DRAW_SIZE]]
     )
@@ -253,7 +255,11 @@ def main() -> None:
         f"of {len(by_2020_volume)} coins with a full history:"
     )
     for pair in study:
-        rank = by_2020_volume.get_loc(pair) + 1 if pair in by_2020_volume else "listed later"
+        rank = (
+            by_2020_volume.get_loc(pair) + 1
+            if pair in by_2020_volume
+            else "no full history"
+        )
         print(f"  {pair}: {rank}")
     print(f"Fixed universe: {', '.join(by_2020_volume[:DRAW_SIZE])}")
 
@@ -261,7 +267,7 @@ def main() -> None:
     low, high = np.percentile(draws, [5, 95])
     reached = int((draws >= table["Sharpe"].iloc[0]).sum())
     print(
-        f"{DRAWS} random draws of {DRAW_SIZE} from the {DRAW_POOL} most traded: "
+        f"{DRAWS:,} random draws of {DRAW_SIZE} from the {DRAW_POOL} most traded: "
         f"median Sharpe {np.median(draws):.2f}, 5th to 95th percentile "
         f"{low:.2f} to {high:.2f}, highest {draws.max():.2f}, "
         f"{reached} reach the study's"
