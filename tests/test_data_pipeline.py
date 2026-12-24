@@ -2,12 +2,15 @@
 Regression tests for look-ahead and silent-failure bugs in data handling.
 """
 
+from datetime import datetime, timedelta, timezone
+
 import numpy as np
 import pandas as pd
 import pytest
 import requests
 
 import main
+import src.data_fetcher
 from src.data_cleaner import DataCleaner
 from src.data_fetcher import DataFetcher
 
@@ -141,6 +144,38 @@ def test_end_date_is_inclusive(monkeypatch, interval, hours, last_open):
     )
 
     assert returns["BTCUSDT_Close"].index[-1] == pd.Timestamp(last_open)
+
+
+@pytest.mark.parametrize("end_date", [None, "2024-01-10"])
+def test_symbols_share_one_cutoff_when_the_run_crosses_midnight(monkeypatch, end_date):
+    """
+    Oracle: the run starts on 2024-01-10 at 23:59:59 UTC, when the last closed
+    daily candle is that of 2024-01-09. Midnight passes while the first symbol
+    downloads. Both symbols must still end on 2024-01-09; a cutoff taken per
+    symbol would give the second one an extra day.
+    """
+    clock = [datetime(2024, 1, 10, 23, 59, 59, tzinfo=timezone.utc)]
+    exchange = _exchange_serving(DAY_MS)
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return clock[0].astimezone(tz)
+
+    def slow_get(*args, **kwargs):
+        clock[0] += timedelta(seconds=2)
+        return exchange(*args, **kwargs)
+
+    monkeypatch.setattr(src.data_fetcher, "datetime", Clock)
+    fetcher = DataFetcher()
+    monkeypatch.setattr(fetcher.session, "get", slow_get)
+
+    returns, volumes = fetcher.fetch_cryptocurrency_data(
+        ["BTCUSDT", "ETHUSDT"], start_date="2024-01-01", end_date=end_date
+    )
+
+    last_days = [series.index[-1] for series in (*returns.values(), *volumes.values())]
+    assert last_days == [pd.Timestamp("2024-01-09")] * 4
 
 
 def test_pinned_run_ends_on_the_last_day_the_readme_reports(monkeypatch):

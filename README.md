@@ -10,6 +10,7 @@ Reversal signal construction is implemented in `SignalGenerator`, but the pipeli
 ### Key Results (120-day momentum, net of 5 bps costs)
 
 The strategy did not beat simply holding Bitcoin on either annualized return or Sharpe ratio.
+The evidence points to the choice of coins as the source of its positive result: the 12 were picked in 2025, and on coins chosen with only the information available at the time the Sharpe ratio falls from 0.58 to between 0.27 and -0.83 (see [Coin Selection](#coin-selection-120d-strategy)).
 Produced by `python main.py` with Binance daily data; strategy returns cover 2020-12-31 to 2026-10-08.
 See [Key Results](#key-results) for the full tables and [Limitations](#limitations) before relying on any of these numbers.
 
@@ -31,6 +32,7 @@ Statistical-Arbitrage-Reversal-and-Momentum-Strategies/
 ├── config.yaml
 ├── main.py                      # Runs the backtest behind the results tables
 ├── sensitivity.py               # Runs the cost and delay sensitivity table
+├── universe_test.py             # Runs the coin-selection table
 ├── strategy.py
 ├── pytest.ini
 ├── .python-version              # Python 3.12
@@ -42,7 +44,8 @@ Statistical-Arbitrage-Reversal-and-Momentum-Strategies/
 └── tests/
     ├── test_data_pipeline.py        # Look-ahead, end-date and silent-failure regressions
     ├── test_performance_analyzer.py # Metric and cost-accounting regressions
-    └── test_sensitivity.py          # Cost and delay scenarios
+    ├── test_sensitivity.py          # Cost and delay scenarios
+    └── test_universe.py             # Point-in-time universe rule
 ```
 
 ## Features
@@ -157,8 +160,9 @@ performance = strategy.backtest()
 ### Running the Full Pipeline
 
 ```bash
-python main.py         # results tables
-python sensitivity.py  # cost and delay sensitivity
+python main.py           # results tables
+python sensitivity.py    # cost and delay sensitivity
+python universe_test.py  # coin selection; downloads every listed coin's USDT pair, about a minute
 ```
 
 ## Module Documentation
@@ -255,7 +259,7 @@ All metrics annualize with 365 periods per year, because crypto trades every cal
 ## Key Results
 
 ### Run Details
-- **Commands**: `python main.py` for the results tables, `python sensitivity.py` for the sensitivity table, turnover and the split by period
+- **Commands**: `python main.py` for the results tables, `python sensitivity.py` for the sensitivity table, turnover and the split by period, `python universe_test.py` for the coin-selection table
 - **Last checked**: 2026-12-23 with Python 3.12 and 3.13, pandas 3.1.2 and numpy 2.5.5
 - **Data**: Binance daily candles from 2020-09-02 to 2026-10-08 (UTC), 12 USDT pairs; MATICUSDT stops on 2024-09-10 (migrated to POL)
 - **Strategy return windows** (after each signal's warm-up): 60d from 2020-11-01, 120d from 2020-12-31, 252d from 2021-05-12, all to 2026-10-08
@@ -294,12 +298,47 @@ The baseline row therefore starts one day later than the 15.54% headline result.
 
 Average daily turnover of the 120d book (sum of absolute weight changes, buys plus sells) is about 0.125, so each 5 bps of cost removes roughly 2.3% of return per year before compounding.
 
+#### Coin Selection (120d Strategy)
+
+The 12 coins were picked in 2025, so the backtest knew which coins would still matter five years later.
+`universe_test.py` runs the same strategy, costs and dates (2020-12-31 to 2026-10-08) on universes chosen only from what was known at the time.
+
+| Universe | Sharpe | 95% interval | t-statistic | CAGR | Max Drawdown |
+|----------|--------|--------------|-------------|------|--------------|
+| Study's 12 coins, picked in 2025 | 0.58 | -0.24 to 1.27 | 1.39 | 15.54% | -38.13% |
+| Top 12 by volume, rebuilt monthly | 0.27 | -0.53 to 1.06 | 0.65 | 3.54% | -45.21% |
+| Top 12, 120-day history required | -0.04 | -0.78 to 0.68 | -0.10 | -6.30% | -60.46% |
+| Top 20 by volume, rebuilt monthly | -0.27 | -1.04 to 0.46 | -0.66 | -11.30% | -61.36% |
+| Top 20, 120-day history required | -0.45 | -1.22 to 0.30 | -1.08 | -15.13% | -69.83% |
+| Top 30 by volume, rebuilt monthly | -0.82 | -1.60 to -0.07 | -1.97 | -21.58% | -75.75% |
+| Top 30, 120-day history required | -0.83 | -1.62 to -0.09 | -2.00 | -21.22% | -75.34% |
+| Top 12 by late-2020 volume, held fixed | -0.44 | -1.21 to 0.32 | -1.05 | -11.79% | -60.87% |
+
+**The evidence points to the choice of coins as the source of the positive result, but does not settle it.**
+The 0.58 is therefore not evidence that the momentum signal works.
+
+- No universe chosen without hindsight reaches 0.58, and six of the seven have a negative Sharpe ratio.
+- Of 4,000 random draws of 12 coins from the 40 most traded of late 2020, 3 reach the study's Sharpe ratio; the median is -0.62, and 5% to 95% of draws lie between -1.30 and 0.06.
+- By volume from 2020-09-02 to 2020-12-30, SOL, DOGE and MATIC ranked 42nd, 50th and 51st, and UNI and AAVE were not yet listed when the data starts. A top 12 by that ranking leaves out all five, and ATOM (24th).
+
+Method:
+- **Monthly universes**: on the first of each month, coins are ranked by average daily USDT volume on Binance over the previous 30 days, and the choice holds until the next month. A coin is only traded once it has 120 days of returns, so a recent listing can hold a place without being traded; the "120-day history required" rows give that place to the next coin instead. While the data itself is shorter than 120 days (the December 2020 choice), that rule asks for a return on every day so far.
+- **Fixed universe and random draws**: ranked by average volume from 2020-09-02 to 2020-12-30, the day of the first signal, among the 136 coins with a return on every one of those days.
+- **t-statistic and interval**: the t-statistic tests a mean daily return of zero. The interval is the 95% range of the Sharpe ratio over 4,000 circular block-bootstrap samples with 20-day blocks. The random draws and the bootstrap use a fixed seed.
+
+Limits:
+- **Volume, not market value**: Binance's candles carry no market value, so these are the most traded coins, not the largest, and a ranking by market value could give different figures.
+- **Only pairs Binance still lists**: 581 coins with data on 2026-12-23, 193 of them no longer trading. Pairs removed from the listing altogether are missing, so some survivorship bias remains, and a later run may see a different list.
+- **Name filters**: stablecoins, other currencies, gold, wrapped or staked coins, leveraged tokens and tokenized stocks are excluded by lists and suffixes in `universe_test.py`. They were written in 2026, and a mistake there changes a universe.
+- **Wide intervals**: the study's own interval includes zero, so 0.58 is not significant even before allowing for the choice of coins, and it overlaps the interval of every other row. The case rests on all the rows and draws together, not on any single comparison.
+
 ### Key Findings
 
 1. **Does not beat Bitcoin**: All three momentum windows have a lower CAGR and a lower Sharpe ratio than BTC buy-and-hold over the same dates; for 120 days it is 15.54% against 19.75% and 0.58 against 0.60.
 2. **Low correlation, smaller drawdown**: The 120-day book has near-zero beta (0.03) and correlation (0.05) to BTC, with about 60% of its volatility and half its maximum drawdown.
 3. **Sensitive to window and costs**: The 252-day window earns essentially nothing, and the 120-day CAGR falls from 18.41% to 13.14% between 0 and 10 bps of costs (sensitivity table dates).
 4. **Most of the return comes early**: The 120d strategy returned about 104% from 2020-12-31 to 2021-12-31 and about 13% in total from 2022-01-01 to 2026-10-08 (net of 5 bps), so results are concentrated in the 2021 bull market.
+5. **Appears to depend on hindsight in the choice of coins**: on universes chosen from information available at the time, the 120d Sharpe ratio is between 0.27 and -0.83 instead of 0.58; see [Coin Selection](#coin-selection-120d-strategy).
 
 ### Correction (October 2026)
 
@@ -323,7 +362,7 @@ Found while auditing the backtest; items marked "fixed" were changed in the code
 - **Same-close execution**: signals use the day-t close and are assumed to trade at that same close. Delaying execution one more day lowers the 120d CAGR from 15.74% to 12.99% and the Sharpe ratio from 0.59 to 0.52 over the same dates.
 
 ### Universe and survivorship
-- **Hindsight universe**: the 12 coins were picked in 2025, with hindsight, from the large caps of that time. Coins that were prominent early in the period and later collapsed (for example LUNA and FTT) are absent, which likely biases results upward. A point-in-time market-cap universe would remove this.
+- **Hindsight universe**: the 12 coins were picked in 2025, with hindsight, from the large caps of that time. Coins that were prominent early in the period and later collapsed (for example LUNA and FTT) are absent. The positive 120d result appears to depend on this choice: it falls to a Sharpe ratio of 0.27 in one of the seven universes chosen from volume known at the time and is negative in the other six (see [Coin Selection](#coin-selection-120d-strategy)). The 60d and 252d windows were not rerun that way.
 - **Delisting**: MATICUSDT stops on 2024-09-10 when MATIC migrated to POL. The last open MATIC position earns 0% on the following day and is then closed (with costs); POL is not included.
 - **Small cross-section**: about 12 assets, so the long and short legs each hold roughly 6 names and results are concentrated.
 
@@ -373,6 +412,7 @@ Found while auditing the backtest; items marked "fixed" were changed in the code
 ## Testing
 
 The tests are offline and use hand-computed examples as oracles for each metric and for the cost and look-ahead fixes.
+For the coin-selection table they check that the universe on any day stays the same when all later data is removed.
 
 ```bash
 # Run unit tests
@@ -423,6 +463,10 @@ If you use this research in your work, please cite:
 - Quantitative finance community for foundational research
 
 ## Changelog
+
+### Version 1.2.0 (Dec 2026)
+- Added `universe_test.py` and coin-selection results for the 120d strategy: it falls to a Sharpe ratio of 0.27 in one of the seven universes chosen from volume known at the time and is negative in the other six
+- Added `DataFetcher.fetch_candles` and `DataFetcher.list_pairs`, and an optional `eligible` mask in `SignalGenerator.generate_momentum_signals`; existing results are unchanged
 
 ### Version 1.1.0 (Oct 2026)
 - Fixed alpha, Sharpe and annualization (365 days) in the performance analyzer
