@@ -10,7 +10,7 @@ Reversal signal construction is implemented in `SignalGenerator`, but the pipeli
 ### Key Results (120-day momentum, net of 5 bps costs)
 
 The strategy did not beat simply holding Bitcoin on either annualized return or Sharpe ratio.
-Its positive result comes from which coins were chosen: the 12 were picked in 2025, and on coins chosen with only the information available at the time the Sharpe ratio falls from 0.58 to between 0.27 and -0.83 (see [Coin Selection](#coin-selection-120d-strategy)).
+The evidence points to the choice of coins as the source of its positive result: the 12 were picked in 2025, and on coins chosen with only the information available at the time the Sharpe ratio falls from 0.58 to between 0.27 and -0.83 (see [Coin Selection](#coin-selection-120d-strategy)).
 Produced by `python main.py` with Binance daily data; strategy returns cover 2020-12-31 to 2026-10-08.
 See [Key Results](#key-results) for the full tables and [Limitations](#limitations) before relying on any of these numbers.
 
@@ -314,8 +314,8 @@ The 12 coins were picked in 2025, so the backtest knew which coins would still m
 | Top 30, 120-day history required | -0.83 | -1.62 to -0.09 | -2.00 | -21.22% | -75.34% |
 | Top 12 by late-2020 volume, held fixed | -0.44 | -1.21 to 0.32 | -1.05 | -11.79% | -60.87% |
 
-**The positive result comes from which coins were chosen.**
-It is not evidence that the momentum signal works.
+**The evidence points to the choice of coins as the source of the positive result, but does not settle it.**
+The 0.58 is therefore not evidence that the momentum signal works.
 
 - No universe chosen without hindsight reaches 0.58, and six of the seven have a negative Sharpe ratio.
 - Of 4,000 random draws of 12 coins from the 40 most traded of late 2020, 3 reach the study's Sharpe ratio; the median is -0.62, and 5% to 95% of draws lie between -1.30 and 0.06.
@@ -338,7 +338,7 @@ Limits:
 2. **Low correlation, smaller drawdown**: The 120-day book has near-zero beta (0.03) and correlation (0.05) to BTC, with about 60% of its volatility and half its maximum drawdown.
 3. **Sensitive to window and costs**: The 252-day window earns essentially nothing, and the 120-day CAGR falls from 18.41% to 13.14% between 0 and 10 bps of costs (sensitivity table dates).
 4. **Most of the return comes early**: The 120d strategy returned about 104% from 2020-12-31 to 2021-12-31 and about 13% in total from 2022-01-01 to 2026-10-08 (net of 5 bps), so results are concentrated in the 2021 bull market.
-5. **Depends on hindsight in the choice of coins**: on universes chosen from information available at the time, the 120d Sharpe ratio is between 0.27 and -0.83 instead of 0.58; see [Coin Selection](#coin-selection-120d-strategy).
+5. **Appears to depend on hindsight in the choice of coins**: on universes chosen from information available at the time, the 120d Sharpe ratio is between 0.27 and -0.83 instead of 0.58; see [Coin Selection](#coin-selection-120d-strategy).
 
 ### Correction (October 2026)
 
@@ -362,7 +362,7 @@ Found while auditing the backtest; items marked "fixed" were changed in the code
 - **Same-close execution**: signals use the day-t close and are assumed to trade at that same close. Delaying execution one more day lowers the 120d CAGR from 15.74% to 12.99% and the Sharpe ratio from 0.59 to 0.52 over the same dates.
 
 ### Universe and survivorship
-- **Hindsight universe**: the 12 coins were picked in 2025, with hindsight, from the large caps of that time. Coins that were prominent early in the period and later collapsed (for example LUNA and FTT) are absent. The positive 120d result depends on this choice: it disappears on universes chosen from volume known at the time (see [Coin Selection](#coin-selection-120d-strategy)). The 60d and 252d windows were not rerun that way.
+- **Hindsight universe**: the 12 coins were picked in 2025, with hindsight, from the large caps of that time. Coins that were prominent early in the period and later collapsed (for example LUNA and FTT) are absent. The positive 120d result appears to depend on this choice: it falls to a Sharpe ratio of 0.27 in one of the seven universes chosen from volume known at the time and is negative in the other six (see [Coin Selection](#coin-selection-120d-strategy)). The 60d and 252d windows were not rerun that way.
 - **Delisting**: MATICUSDT stops on 2024-09-10 when MATIC migrated to POL. The last open MATIC position earns 0% on the following day and is then closed (with costs); POL is not included.
 - **Small cross-section**: about 12 assets, so the long and short legs each hold roughly 6 names and results are concentrated.
 
@@ -465,7 +465,7 @@ If you use this research in your work, please cite:
 ## Changelog
 
 ### Version 1.2.0 (Dec 2026)
-- Added `universe_test.py` and the coin-selection results: the 120d result does not survive a universe chosen without hindsight
+- Added `universe_test.py` and coin-selection results for the 120d strategy: it falls to a Sharpe ratio of 0.27 in one of the seven universes chosen from volume known at the time and is negative in the other six
 - Added `DataFetcher.fetch_candles` and `DataFetcher.list_pairs`, and an optional `eligible` mask in `SignalGenerator.generate_momentum_signals`; existing results are unchanged
 
 ### Version 1.1.0 (Oct 2026)

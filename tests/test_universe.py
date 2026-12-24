@@ -177,6 +177,36 @@ def test_fetch_market_does_not_bridge_a_trading_gap(monkeypatch):
     assert_allclose(volumes["XUSDT"], [7.0, np.nan, 7.0, 7.0])
 
 
+@pytest.mark.parametrize("autocorrelation", [0.0, 0.5])
+def test_bootstrap_interval_matches_the_large_sample_error(autocorrelation):
+    """
+    Oracle: for a small daily Sharpe ratio, the large-sample 95% interval is the
+    estimate +/- 1.96 * sqrt(365 / n), widened by sqrt((1 + p) / (1 - p)) when
+    returns follow an AR(1) process with autocorrelation p. Each end must agree
+    within 10% of that half-width. Independent returns reject wrong percentiles
+    or annualization; autocorrelated ones reject blocks too short to keep
+    neighbouring days together, such as single days.
+    """
+    n = 20_000
+    shocks = np.random.default_rng(7).normal(0, 0.01, n)
+    values = np.empty(n)
+    values[0] = shocks[0]
+    for day in range(1, n):
+        values[day] = autocorrelation * values[day - 1] + shocks[day]
+    sharpe = values.mean() / values.std(ddof=1) * np.sqrt(365)
+    inflation = np.sqrt((1 + autocorrelation) / (1 - autocorrelation))
+    half_width = 1.96 * np.sqrt(365 / n) * inflation
+
+    interval = universe_test.bootstrap_interval(pd.Series(values))
+
+    assert_allclose(
+        interval,
+        [sharpe - half_width, sharpe + half_width],
+        rtol=0,
+        atol=0.1 * half_width,
+    )
+
+
 def test_random_draws_and_interval_repeat_with_the_same_seed(market):
     returns = pd.concat([market[0].iloc[:, 4:]] * 2, axis=1)
     returns.columns = [f"P{i}USDT" for i in range(16)]
