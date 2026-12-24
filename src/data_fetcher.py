@@ -20,6 +20,7 @@ class DataFetcher:
     # api.binance.com without authentication, and is reachable from regions
     # where api.binance.com returns HTTP 451.
     BASE_URL = "https://data-api.binance.vision/api/v3/klines"
+    EXCHANGE_INFO_URL = "https://data-api.binance.vision/api/v3/exchangeInfo"
     
     def __init__(self, timeout: int = 30):
         """Initialize DataFetcher with timeout parameter."""
@@ -53,49 +54,16 @@ class DataFetcher:
             requests.exceptions.RequestException: if any API request fails,
                 so a symbol's history is never silently truncated.
         """
-        if end_date is None:
-            end_date = datetime.now(timezone.utc).strftime('%Y-%m-%d')
-            
         returns_data = {}
         volumes_data = {}
-        
-        now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
 
         for symbol in symbols:
             logger.info(f"Fetching data for {symbol}...")
 
-            # Convert dates to milliseconds
-            start_ts = int(pd.Timestamp(start_date).timestamp() * 1000)
-            # Binance's endTime includes a candle opening exactly then, so stop
-            # at the last millisecond of end_date.
-            end_ts = int((pd.Timestamp(end_date) + pd.Timedelta(days=1)).timestamp() * 1000) - 1
-
-            # Fetch all data for the symbol
-            klines = self._fetch_klines(symbol, interval, start_ts, end_ts)
-
-            if not klines:
+            df = self.fetch_candles(symbol, start_date, end_date, interval)
+            if df.empty:
                 logger.warning(f"No data received for {symbol}")
                 continue
-
-            # Process klines into dataframe
-            df = pd.DataFrame(klines, columns=[
-                'open_time', 'open', 'high', 'low', 'close', 'volume',
-                'close_time', 'quote_asset_volume', 'num_trades',
-                'taker_buy_base', 'taker_buy_quote', 'ignore'
-            ])
-
-            # Drop the candle that is still forming: its "close" is a live
-            # price, not the daily close the signal assumes.
-            df = df[df['close_time'].astype('int64') < now_ms]
-
-            # Convert to numeric types; index is tz-naive UTC so it aligns
-            # with every other frame in the pipeline.
-            df['open_time'] = pd.to_datetime(df['open_time'], unit='ms')
-            df['close'] = pd.to_numeric(df['close'], errors='coerce')
-            df['volume'] = pd.to_numeric(df['volume'], errors='coerce')
-
-            # Set date as index and calculate returns
-            df = df.set_index('open_time')
 
             # Calculate daily returns
             returns = df['close'].pct_change()
@@ -112,6 +80,65 @@ class DataFetcher:
 
         return returns_data, volumes_data
     
+    def fetch_candles(
+        self,
+        symbol: str,
+        start_date: str,
+        end_date: Optional[str] = None,
+        interval: str = "1d"
+    ) -> pd.DataFrame:
+        """
+        Fetch one symbol's closed candles.
+
+        Args and errors are those of fetch_cryptocurrency_data.
+
+        Returns:
+            DataFrame of close, volume (base asset) and quote_asset_volume,
+            indexed by tz-naive UTC candle open time; empty if the symbol has
+            no closed candle in the range. Days without a candle are absent.
+        """
+        now = datetime.now(timezone.utc)
+        if end_date is None:
+            end_date = now.strftime('%Y-%m-%d')
+
+        # Convert dates to milliseconds
+        start_ts = int(pd.Timestamp(start_date).timestamp() * 1000)
+        # Binance's endTime includes a candle opening exactly then, so stop
+        # at the last millisecond of end_date.
+        end_ts = int((pd.Timestamp(end_date) + pd.Timedelta(days=1)).timestamp() * 1000) - 1
+
+        klines = self._fetch_klines(symbol, interval, start_ts, end_ts)
+        df = pd.DataFrame(klines, columns=[
+            'open_time', 'open', 'high', 'low', 'close', 'volume',
+            'close_time', 'quote_asset_volume', 'num_trades',
+            'taker_buy_base', 'taker_buy_quote', 'ignore'
+        ])
+
+        # Drop the candle that is still forming: its "close" is a live
+        # price, not the daily close the signal assumes.
+        df = df[df['close_time'].astype('int64') < int(now.timestamp() * 1000)]
+
+        # Index is tz-naive UTC so it aligns with every other frame in the
+        # pipeline.
+        df = df.set_index(pd.to_datetime(df['open_time'].astype('int64'), unit='ms'))
+        columns = ['close', 'volume', 'quote_asset_volume']
+        return df[columns].apply(pd.to_numeric, errors='coerce')
+
+    def list_pairs(self, quote_asset: str = "USDT") -> Dict[str, str]:
+        """
+        Return {symbol: status} for every pair the exchange still lists.
+
+        Halted pairs are included (status "BREAK"); pairs the exchange has
+        removed from its listing are not.
+        """
+        response = self.session.get(self.EXCHANGE_INFO_URL, timeout=self.timeout)
+        response.raise_for_status()
+        return {
+            pair['symbol']: pair['status']
+            for pair in response.json()['symbols']
+            if pair['quoteAsset'] == quote_asset
+        }
+
     def _fetch_klines(self, symbol: str, interval: str, start_ts: int, end_ts: int, limit: int = 1000):
         """
         Fetch klines from Binance API with pagination.
