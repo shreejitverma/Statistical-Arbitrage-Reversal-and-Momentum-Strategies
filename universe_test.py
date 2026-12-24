@@ -3,8 +3,8 @@ Does the 120-day momentum result survive a universe chosen without hindsight?
 
 Reruns the main.py strategy on universes picked from Binance volume known at the
 time, and on random draws of coins, over the same pinned dates. Reproduces the
-README's coin-selection table. Downloads every USDT pair Binance still lists,
-which takes a minute or two. Usage: python universe_test.py
+README's coin-selection table. Downloads every coin's USDT pair that Binance
+still lists. Usage: python universe_test.py
 """
 
 import logging

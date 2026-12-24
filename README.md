@@ -162,7 +162,7 @@ performance = strategy.backtest()
 ```bash
 python main.py           # results tables
 python sensitivity.py    # cost and delay sensitivity
-python universe_test.py  # coin selection; downloads every listed USDT pair, about a minute
+python universe_test.py  # coin selection; downloads every listed coin's USDT pair, about a minute
 ```
 
 ## Module Documentation
